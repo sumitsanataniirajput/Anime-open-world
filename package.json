@@ -6,7 +6,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "assets": "node tools/build-assets.mjs",
+    "assets:fetch": "node tools/fetch-vendor.mjs",
+    "verify": "node tools/verify-anim.mjs && node tools/verify-glb.mjs && node tools/verify-vrm.mjs"
   },
   "dependencies": {
     "@pixiv/three-vrm": "^3.7.0",
@@ -20,6 +23,9 @@
     "three": "^0.180.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@tailwindcss/postcss": "4.1.17",
     "@types/node": "22.19.15",
     "@types/pg": "8.18.0",
@@ -29,6 +35,7 @@
     "eslint": "9.39.4",
     "eslint-config-next": "16.4.6",
     "postcss": "8.5.23",
+    "sharp": "^0.35.6",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3"
   }

@@ -1,1 +1,208 @@
-{"bones":["hips","spine","chest","upperChest","neck","head","leftShoulder","leftUpperArm","leftLowerArm","leftHand","leftUpperLeg","leftLowerLeg","leftFoot","leftToes","leftThumbMetacarpal","leftThumbProximal","leftThumbDistal","leftIndexProximal","leftIndexIntermediate","leftIndexDistal","leftMiddleProximal","leftMiddleIntermediate","leftMiddleDistal","leftRingProximal","leftRingIntermediate","leftRingDistal","leftLittleProximal","leftLittleIntermediate","leftLittleDistal","rightShoulder","rightUpperArm","rightLowerArm","rightHand","rightUpperLeg","rightLowerLeg","rightFoot","rightToes","rightThumbMetacarpal","rightThumbProximal","rightThumbDistal","rightIndexProximal","rightIndexIntermediate","rightIndexDistal","rightMiddleProximal","rightMiddleIntermediate","rightMiddleDistal","rightRingProximal","rightRingIntermediate","rightRingDistal","rightLittleProximal","rightLittleIntermediate","rightLittleDistal"],"clips":{"idle":{"source":"Idle_Loop","duration":2.5,"frames":76,"offset":0},"walk":{"source":"Walk_Loop","duration":1.3333333730697632,"frames":41,"offset":16036},"run":{"source":"Jog_Fwd_Loop","duration":0.9333333373069763,"frames":29,"offset":24687},"sprint":{"source":"Sprint_Loop","duration":0.6666666865348816,"frames":21,"offset":30806},"jump":{"source":"Jump_Start","duration":1.3333333730697632,"frames":41,"offset":35237},"fall":{"source":"Jump_Loop","duration":2.5,"frames":76,"offset":43888},"land":{"source":"Jump_Land","duration":1.2666666507720947,"frames":39,"offset":59924},"roll":{"source":"Roll","duration":1.4666666984558105,"frames":45,"offset":68153},"swordIdle":{"source":"Sword_Idle","duration":1.6666666269302368,"frames":51,"offset":77648},"hit":{"source":"Hit_Chest","duration":0.3333333432674408,"frames":11,"offset":88409},"death":{"source":"Death01","duration":2.4000000953674316,"frames":73,"offset":90730},"cast":{"source":"Spell_Simple_Shoot","duration":0.5,"frames":16,"offset":106133},"charge":{"source":"Spell_Simple_Enter","duration":0.5333333611488342,"frames":17,"offset":109509},"victory":{"source":"Dance_Loop","duration":1,"frames":31,"offset":113096},"talk":{"source":"Idle_Talking_Loop","duration":2.933333396911621,"frames":89,"offset":119637},"swim":{"source":"Swim_Fwd_Loop","duration":1.3333333730697632,"frames":41,"offset":138416},"atk1":{"source":"Sword_Regular_A","duration":0.4333333373069763,"frames":14,"offset":147067},"atk2":{"source":"Sword_Regular_B","duration":0.5333333611488342,"frames":17,"offset":150021},"atk3":{"source":"Sword_Regular_C","duration":2,"frames":61,"offset":153608},"heavy":{"source":"Sword_Heavy_Combo","duration":4.333333492279053,"frames":131,"offset":166479},"block":{"source":"Sword_Block","duration":1.2333333492279053,"frames":38,"offset":194120},"dashAtk":{"source":"Sword_Dash","duration":1.5666667222976685,"frames":48,"offset":202138},"knock":{"source":"Hit_Knockback","duration":0.8333333134651184,"frames":26,"offset":212266},"ult":{"source":"OverhandThrow","duration":1.3333333730697632,"frames":41,"offset":217752},"fold":{"source":"Idle_FoldArms_Loop","duration":2.5,"frames":76,"offset":226403}}}
+{
+  "bones": [
+    "hips",
+    "spine",
+    "chest",
+    "upperChest",
+    "neck",
+    "head",
+    "leftShoulder",
+    "leftUpperArm",
+    "leftLowerArm",
+    "leftHand",
+    "leftUpperLeg",
+    "leftLowerLeg",
+    "leftFoot",
+    "leftToes",
+    "leftThumbMetacarpal",
+    "leftThumbProximal",
+    "leftThumbDistal",
+    "leftIndexProximal",
+    "leftIndexIntermediate",
+    "leftIndexDistal",
+    "leftMiddleProximal",
+    "leftMiddleIntermediate",
+    "leftMiddleDistal",
+    "leftRingProximal",
+    "leftRingIntermediate",
+    "leftRingDistal",
+    "leftLittleProximal",
+    "leftLittleIntermediate",
+    "leftLittleDistal",
+    "rightShoulder",
+    "rightUpperArm",
+    "rightLowerArm",
+    "rightHand",
+    "rightUpperLeg",
+    "rightLowerLeg",
+    "rightFoot",
+    "rightToes",
+    "rightThumbMetacarpal",
+    "rightThumbProximal",
+    "rightThumbDistal",
+    "rightIndexProximal",
+    "rightIndexIntermediate",
+    "rightIndexDistal",
+    "rightMiddleProximal",
+    "rightMiddleIntermediate",
+    "rightMiddleDistal",
+    "rightRingProximal",
+    "rightRingIntermediate",
+    "rightRingDistal",
+    "rightLittleProximal",
+    "rightLittleIntermediate",
+    "rightLittleDistal"
+  ],
+  "clips": {
+    "idle": {
+      "source": "Idle_Loop",
+      "duration": 2.5,
+      "frames": 76,
+      "offset": 0
+    },
+    "walk": {
+      "source": "Walk_Loop",
+      "duration": 1.3333333730697632,
+      "frames": 41,
+      "offset": 16036
+    },
+    "run": {
+      "source": "Jog_Fwd_Loop",
+      "duration": 0.9333333373069763,
+      "frames": 29,
+      "offset": 24687
+    },
+    "sprint": {
+      "source": "Sprint_Loop",
+      "duration": 0.6666666865348816,
+      "frames": 21,
+      "offset": 30806
+    },
+    "jump": {
+      "source": "Jump_Start",
+      "duration": 1.3333333730697632,
+      "frames": 41,
+      "offset": 35237
+    },
+    "fall": {
+      "source": "Jump_Loop",
+      "duration": 2.5,
+      "frames": 76,
+      "offset": 43888
+    },
+    "land": {
+      "source": "Jump_Land",
+      "duration": 1.2666666507720947,
+      "frames": 39,
+      "offset": 59924
+    },
+    "roll": {
+      "source": "Roll",
+      "duration": 1.4666666984558105,
+      "frames": 45,
+      "offset": 68153
+    },
+    "swordIdle": {
+      "source": "Sword_Idle",
+      "duration": 1.6666666269302368,
+      "frames": 51,
+      "offset": 77648
+    },
+    "hit": {
+      "source": "Hit_Chest",
+      "duration": 0.3333333432674408,
+      "frames": 11,
+      "offset": 88409
+    },
+    "death": {
+      "source": "Death01",
+      "duration": 2.4000000953674316,
+      "frames": 73,
+      "offset": 90730
+    },
+    "cast": {
+      "source": "Spell_Simple_Shoot",
+      "duration": 0.5,
+      "frames": 16,
+      "offset": 106133
+    },
+    "charge": {
+      "source": "Spell_Simple_Enter",
+      "duration": 0.5333333611488342,
+      "frames": 17,
+      "offset": 109509
+    },
+    "victory": {
+      "source": "Dance_Loop",
+      "duration": 1,
+      "frames": 31,
+      "offset": 113096
+    },
+    "talk": {
+      "source": "Idle_Talking_Loop",
+      "duration": 2.933333396911621,
+      "frames": 89,
+      "offset": 119637
+    },
+    "swim": {
+      "source": "Swim_Fwd_Loop",
+      "duration": 1.3333333730697632,
+      "frames": 41,
+      "offset": 138416
+    },
+    "atk1": {
+      "source": "Sword_Regular_A",
+      "duration": 0.4333333373069763,
+      "frames": 14,
+      "offset": 147067
+    },
+    "atk2": {
+      "source": "Sword_Regular_B",
+      "duration": 0.5333333611488342,
+      "frames": 17,
+      "offset": 150021
+    },
+    "atk3": {
+      "source": "Sword_Regular_C",
+      "duration": 2,
+      "frames": 61,
+      "offset": 153608
+    },
+    "heavy": {
+      "source": "Sword_Heavy_Combo",
+      "duration": 4.333333492279053,
+      "frames": 131,
+      "offset": 166479
+    },
+    "block": {
+      "source": "Sword_Block",
+      "duration": 1.2333333492279053,
+      "frames": 38,
+      "offset": 194120
+    },
+    "dashAtk": {
+      "source": "Sword_Dash",
+      "duration": 1.5666667222976685,
+      "frames": 48,
+      "offset": 202138
+    },
+    "knock": {
+      "source": "Hit_Knockback",
+      "duration": 0.8333333134651184,
+      "frames": 26,
+      "offset": 212266
+    },
+    "ult": {
+      "source": "OverhandThrow",
+      "duration": 1.3333333730697632,
+      "frames": 41,
+      "offset": 217752
+    },
+    "fold": {
+      "source": "Idle_FoldArms_Loop",
+      "duration": 2.5,
+      "frames": 76,
+      "offset": 226403
+    }
+  }
+}

@@ -29,3 +29,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
+
+# untouched third-party sources for the asset pipeline (see tools/fetch-vendor.mjs)
+/vendor/

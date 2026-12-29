@@ -21,8 +21,20 @@ npm run build && npm start
 For permanent hosting, import the repository into Vercel (or another Node host) and set `DATABASE_URL` to a hosted
 PostgreSQL database. HTTPS is required for the service worker. Without a database everything works except cloud saves.
 
-To rebuild assets from the original downloads see the header of `tools/build-assets.mjs` (it needs `sharp`,
-`meshoptimizer`, `@gltf-transform/*` and `ffmpeg-static`). Bump `VERSION` in `public/sw.js` whenever assets change.
+## Assets
+
+`public/assets/` is generated, not hand-placed. `npm run assets:fetch` pulls the untouched CC0 sources into `vendor/`
+(GitHub only — see the network policy table in `ASSETS.md`), and `npm run assets` runs `tools/build-assets.mjs`, which
+
+- retargets Quaternius UAL 1 + 2 onto the VRM humanoid and bakes `anim/humanoid.bin` (`tools/build-anim.mjs`),
+- resizes and WebP-encodes VRoid textures and drops morph-target normals, editing the GLB container directly so
+  `extensions.VRM` survives (`tools/glb.mjs`),
+- merges the Kenney Nature Kit into `nature/nature.glb` under the names `world.ts` scatters by,
+- generates the eight ground/build textures procedurally (`tools/textures.mjs`).
+
+`npm run verify` checks all of it: clip semantics and quantisation error on the animation bake, that `nature.glb` parses
+in three.js with finite geometry for all 15 holders, and that every VRM keeps a valid rig, skin bind matrices and
+expressions. Bump `VERSION` in `public/sw.js` whenever assets change.
 
 ## Controls
 
