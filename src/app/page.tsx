@@ -37,7 +37,7 @@ export default function Home() {
             <div key={title} className="panel p-4"><div className="text-2xl">{icon}</div><div className="font-black">{title}</div><div className="text-sm text-white/70">{text}</div></div>
           ))}
         </div>
-        <p className="mt-10 text-xs text-white/50">Characters: VRoid sample avatars (CC0). Animations and monsters: Quaternius (CC0). Textures: ambientCG (CC0). Music: OpenGameArt (CC0).</p>
+        <p className="mt-10 text-xs text-white/50">Characters: VRoid sample avatars (CC0). Animations and monsters: Quaternius (CC0). Vegetation: Kenney Nature Kit (CC0). Ground textures and sound effects: generated in this project. Full manifest: ASSETS.md.</p>
       </div>
     </main>
   );

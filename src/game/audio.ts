@@ -1,4 +1,5 @@
-// Web Audio: CC0 music tracks + synthesized SFX and ambience (no downloads for effects).
+// Web Audio: synthesized SFX, ambience and a music bus. Optional /assets/audio/*.mp3 beds are
+// loaded when present and skipped silently when absent (none ship - see ASSETS.md).
 import type { Element } from "./data";
 
 export class GameAudio {
