@@ -9,7 +9,11 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE = /^[A-Z2-9]{12}$/;
 const MAX_BYTES = 20_000;
 
+const UNAVAILABLE = () =>
+  Response.json({ error: "Cloud saves are unavailable" }, { status: 503 });
+
 export async function GET(req: Request) {
+  if (!db) return UNAVAILABLE();
   const code = new URL(req.url).searchParams.get("code") ?? "";
   if (!CODE.test(code)) return Response.json({ error: "Codes are 12 letters and numbers" }, { status: 400 });
   try {
@@ -22,6 +26,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (!db) return UNAVAILABLE();
   const raw = await req.text();
   if (raw.length > MAX_BYTES) return Response.json({ error: "Save too large" }, { status: 413 });
   let body: { code?: unknown; data?: { v?: unknown; party?: unknown; heroes?: unknown } };
