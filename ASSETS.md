@@ -53,6 +53,32 @@ Quaternius, *Universal Animation Library* 1 and 2 (Standard), **CC0**
 exactly and asserts pose semantics — idle stays grounded, jump crouches to 0.57× hip height, land compresses to 0.47×,
 death collapses to 0.06×, roll travels, and no two clips share a signal.
 
+### Neutral reference (`rest`, `dirs`)
+
+`anim/humanoid.json` also carries two arrays that `src/game/avatar.ts` depends on. Both are measured from the
+animation data itself, because the Quaternius **node TRS is not the pose its clips consider neutral** — comparing
+`Idle_Loop` against the bind pose reports 180° on the ankle and 156° on the forearm, which is an axis-convention
+difference, not motion. Using the bind pose as the reference made characters animate as handstands: the thighs
+pointed up and the feet sat at head height.
+
+* `rest` — 52 × 4 floats: the mean world orientation of every joint over 24 samples of one full `Idle_Loop` cycle.
+  A breathing idle averages to the neutral standing pose by construction, in the same space as every other clip.
+* `dirs` — 52 × 3 floats: the unit bone direction (joint → first mapped child) in that neutral pose, expressed in
+  the hips' frame so the file's world orientation does not matter.
+
+`avatar.ts` then does two things:
+
+1. **Bind normalisation.** These VRoids are bound in a T-pose while the library's neutral pose has the arms hanging
+   down (`dirs[leftUpperArm]` ≈ `[0.31, -0.94, -0.14]`). Any law that preserves the rig's rest therefore keeps a
+   T-pose on screen, so each major joint is first rotated to match the source's neutral direction. Shoulders and
+   hands are excluded — the clavicle's axis is near-perpendicular to the arm's, so aligning it swings the whole
+   chain on an arbitrary axis and throws the hands above the head.
+2. **Rest-relative retargeting.** For every joint, `T_world = T_rest · inv(S_rest) · S_world`. This returns exactly
+   `T_rest` when the source is at its neutral (so the pose survives), and it is invariant both to a rigid rotation
+   of the whole source skeleton and to per-joint axis conventions, because the delta is taken in the bone's own
+   frame. The delta must be **pre**-multiplied: post-multiplying leaves a near-still idle free to point the thighs
+   forward. This also makes the old VRM 0.x sign hack unnecessary.
+
 | In game | Source | Library | In game | Source | Library |
 |---|---|---|---|---|---|
 | idle | Idle_Loop | UAL1 | atk1 / atk2 / atk3 | Sword_Regular_A / B / C | UAL2 |
@@ -81,6 +107,29 @@ mirror, shipped unmodified (`monsters/*.glb`, 2.50 MB total).
 | Skull Warlord | Orc_Skull.glb | 358 KB | elite |
 | Oni Lord Shuten | Demon.glb | 348 KB | mini-boss |
 | Calamity Dragon Yamata | Dragon_Evolved.glb | 267 KB | world boss |
+
+### Draco decoding
+
+All eight models are **`KHR_draco_mesh_compression`** packed and are shipped byte-for-byte unmodified from the CC0
+source, so the payload itself is as authored. `assets.ts` points the loader at `/assets/draco/`, which must contain
+**three** files:
+
+| File | Needed by |
+|---|---|
+| `draco_decoder.wasm` | every browser — `typeof WebAssembly === "object"`, so three takes the wasm branch |
+| `draco_wasm_wrapper.js` | same path |
+| `draco_decoder.js` | fallback only, when WebAssembly is unavailable |
+
+The wasm was missing from the shipped folder: three's `DRACOLoader._initDecoder()` then 404s, no decoder ever
+initialises, and **every enemy silently fails to appear** — the whole combat loop disappears with no visible error.
+`tools/playtest.mjs` now asserts all three files exist and that the loader still points at that folder.
+
+Node cannot run this decode path (the loader builds a Blob URL and a DOM `Worker`), so the decode itself is only
+exercised by a browser. What is verified here is the file/extension contract, and each model's animation coverage:
+`enemies.ts` picks a state from a candidate list (`Idle`/`Flying_Idle`, `Attack` → `Punch`/`Weapon`/`Bite_Front`/
+`Headbutt`, …) and all eight models satisfy all six states.
+
+
 
 ## Environment manifest
 
@@ -126,3 +175,44 @@ footsteps, UI, weather and environmental ambience continue to be synthesised at 
 `src/game/audio.ts`, so the game is not silent — it simply has no composed soundtrack.
 
 `assets/draco/` is Google's Draco decoder (Apache-2.0), as distributed with three.js (MIT).
+
+## Verification
+
+Three tools, all runnable offline from a checkout:
+
+```bash
+npm run assets:fetch   # vendor/ sources (GitHub only)
+npm run assets         # regenerate public/assets
+npm run verify         # 14 anim + glb/vrm structural checks
+npx tsx tools/playtest.mjs   # 83 headless play-test assertions
+```
+
+`tools/playtest.mjs` loads the shipped VRMs and GLBs with the same loader configuration the game uses (`tools/dom-stub.mjs`
+supplies just enough DOM for three.js; no WebGL context is faked) and then runs the **real** `src/game/avatar.ts`
+retarget against them. It asserts, per character:
+
+* every clip the game asks for exists in the bake, and every baked clip resolves through `Avatar.play`
+* the binary layout matches the runtime's stride, and no clip reads past the end of the buffer
+* all 52 bone names exist in the rig, and every generated track binds to the *normalised* bone (a name that resolves
+  to a raw bone, or to nothing, silently freezes that limb)
+* playing a clip visibly rotates the skeleton, and the **raw** bones follow the animated normalised bones
+  (`autoUpdateHumanBones` copies normalised → raw, which is what the skinned mesh actually reads)
+* anatomy: hip > knee > ankle, hand below shoulder, sole within 0.5 m of the floor across idle/walk/swordIdle/block
+* root motion: hips leave the rest height for jump/land/death/roll
+* no NaN in any world matrix over 100 clip/frame samples
+* the expression set the game sets, spring joints present, skinned meshes bound, MToon materials live
+* draco decoder files present for the extension the models actually require
+
+### What this does not prove
+
+There is no browser in this build environment, so nothing here has executed a draw call. Specifically **unmeasured**:
+
+* **frame rate and GPU cost** — no FPS figure exists for this project; the profiler overlay in the build is the first
+  way to get one
+* the Draco decode of the eight monster GLBs (Node has no DOM `Worker`); only the file/extension contract is checked
+* shader compilation, MToon lighting, shadow quality, and any visual art direction
+* touch/keyboard input, and the full `Game` loop (`game.ts` constructs a `WebGLRenderer`, which needs a real context)
+
+Known cosmetic limit: the source clips are authored without ground collision, so the ankles dip below the floor plane
+in `roll` (≈0.6 m) and `death` (≈0.26 m). The engine roots characters at `heightAt(x, z)`, so this reads as a brief
+clip-through during those two moves rather than a permanent offset.

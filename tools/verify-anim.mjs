@@ -80,5 +80,29 @@ let dupes = [];
 for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (sig(names[i]) === sig(names[j]) && names[i] !== names[j]) dupes.push(`${names[i]}=${names[j]}`);
 check("clips are distinct", dupes.length === 0, dupes.join(" "));
 
+// 6. the retarget reference the runtime depends on. Without a neutral reference
+//    the retarget writes absolute world rotations, which flips a T-posed rig into
+//    a handstand; the arm/thigh "down" checks are the guard for that regression.
+const restOk = Array.isArray(meta.rest) && meta.rest.length === bones.length * 4;
+const dirsOk = Array.isArray(meta.dirs) && meta.dirs.length === bones.length * 3;
+check("manifest has a per-bone neutral reference", restOk, `${meta.rest?.length ?? 0}/${bones.length * 4} floats`);
+check("neutral reference is finite unit quaternions", restOk && meta.rest.every((v) => Number.isFinite(v) && Math.abs(v) <= 1));
+check("manifest has per-bone neutral directions", dirsOk, `${meta.dirs?.length ?? 0}/${bones.length * 3} floats`);
+check("neutral directions are unit length or zero", dirsOk && (() => {
+  for (let i = 0; i < meta.dirs.length; i += 3) {
+    const m = Math.hypot(...meta.dirs.slice(i, i + 3));
+    if (!Number.isFinite(m) || m > 1.001 || (m > 0 && m < 0.5)) return false;
+  }
+  return true;
+})());
+if (dirsOk) {
+  const d = meta.dirs.slice(idx("leftUpperArm") * 3, idx("leftUpperArm") * 3 + 3);
+  check("source neutral has the upper arm hanging down", d[1] < -0.5, `[${d.map((v) => +v.toFixed(2)).join(", ")}]`);
+  const dl = meta.dirs.slice(idx("leftUpperLeg") * 3, idx("leftUpperLeg") * 3 + 3);
+  check("source neutral has the thigh pointing down", dl[1] < -0.5, `[${dl.map((v) => +v.toFixed(2)).join(", ")}]`);
+  const ft = meta.dirs.slice(idx("leftFoot") * 3, idx("leftFoot") * 3 + 3);
+  check("source neutral has the foot pointing forward", ft[2] > 0.5, `[${ft.map((v) => +v.toFixed(2)).join(", ")}]`);
+}
+
 console.log(fail ? `\n${fail} check(s) failed` : "\nAll animation checks passed");
 process.exit(fail ? 1 : 0);

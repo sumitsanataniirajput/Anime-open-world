@@ -5,7 +5,15 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { VRMLoaderPlugin, VRMUtils, type VRM } from "@pixiv/three-vrm";
 
-export interface AnimData { bones: string[]; clips: Record<string, { duration: number; frames: number; offset: number }>; data: Int16Array }
+export interface AnimData {
+  bones: string[];
+  /** rest world quaternion (x,y,z,w) per baked bone; the retarget applies motion as a delta from it */
+  rest?: number[];
+  /** unit bone direction (x,y,z) per baked bone, in the hips frame, used to normalise a T-pose bind */
+  dirs?: number[];
+  clips: Record<string, { duration: number; frames: number; offset: number; rest?: number[] }>;
+  data: Int16Array;
+}
 export interface NaturePart { geometry: THREE.BufferGeometry; material: THREE.Material }
 
 let toonRamp: THREE.DataTexture | null = null;
@@ -31,7 +39,9 @@ export class Assets {
     this.gltf.setDRACOLoader(this.draco);
     this.gltf.setMeshoptDecoder(MeshoptDecoder);
     this.vrmLoader.setMeshoptDecoder(MeshoptDecoder);
-    this.vrmLoader.register((p) => new VRMLoaderPlugin(p));
+    // migrateV0Surprised: VRoid ships the VRM 0.x "Surprised" preset, which three-vrm
+      // otherwise keeps as an unknown expression, so Avatar.express("surprised") would no-op.
+      this.vrmLoader.register((p) => new VRMLoaderPlugin(p, { migrateV0Surprised: true }));
   }
 
   async init(progress: (p: number, label: string) => void) {
@@ -116,6 +126,10 @@ export class Assets {
         });
         return g;
       });
+      // A rejected promise must not stay in the cache: enemies.ts retries by
+      // distance, but a memoised failure would blacklist that enemy type for the
+      // rest of the session after a single network blip.
+      p.catch(() => this.monsters.delete(name));
       this.monsters.set(name, p);
     }
     return p;

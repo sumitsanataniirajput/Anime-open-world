@@ -45,6 +45,14 @@ export const CLIPS = [
 
 const clamp = (v) => Math.max(-32767, Math.min(32767, Math.round(v)));
 
+// Rest-world quaternion of every mapped source joint, in `bones` order. The
+// runtime retarget uses these to apply animation as a delta from rest.
+function restArray(quats) {
+  const out = [];
+  for (const q of quats) out.push(+q.x.toFixed(5), +q.y.toFixed(5), +q.z.toFixed(5), +q.w.toFixed(5));
+  return out;
+}
+
 export async function buildAnim({ verbose = true } = {}) {
   const ual = [];
   for (const n of [1, 2]) {
@@ -59,10 +67,73 @@ export async function buildAnim({ verbose = true } = {}) {
   const missing = bones.filter((b) => !BONE_MAP[b]);
   if (missing.length) throw new Error(`No source joint for: ${missing.join(", ")}`);
 
+  // The source GLB's node TRS is NOT the pose its animations consider neutral -
+  // for this pack the two differ by up to 180deg on limb joints, which is why
+  // sampling a breathing idle "against the bind pose" looked like a leg swing.
+  // Take the reference from the data instead: the mean orientation over one full
+  // cycle of a standing idle is, by construction, the neutral standing pose the
+  // library was authored around, in the same space as every other clip.
+  function neutralReference(pack, bones) {
+    const pool = pack.root.listAnimations();
+    const pick = pool.find((a) => a.getName() === "Idle_Loop") || pool.find((a) => /^Idle/i.test(a.getName())) || pool[0];
+    if (!pick) throw new Error("source pack has no animations to derive a neutral reference");
+    const dur = Math.max(...pick.listChannels().map((c) => { const i = c.getSampler().getInput(); return i.getScalar(i.getCount() - 1); }));
+    const acc = bones.map(() => new THREE.Quaternion());
+    const hint = new Map();
+    const K = 24;
+    for (let s = 0; s < K; s++) {
+      const world = worldAt(pick, pack.index, (s / K) * dur, hint);
+      bones.forEach((b, i) => {
+        const m = world.get(BONE_MAP[b]);
+        if (!m) throw new Error(`${BONE_MAP[b]} absent while sampling the neutral pose`);
+        const q = new THREE.Quaternion().setFromRotationMatrix(m);
+        if (s === 0) acc[i].copy(q);
+        else { if (q.dot(acc[i]) < 0) q.set(-q.x, -q.y, -q.z, -q.w); acc[i].slerp(q, 1 / (s + 1)); }
+      });
+    }
+    acc.forEach((a) => a.normalize());
+    const hp = new THREE.Vector3();
+    for (let s = 0; s < K; s++) {
+      const world = worldAt(pick, pack.index, (s / K) * dur, hint);
+      hp.add(new THREE.Vector3().setFromMatrixPosition(world.get(BONE_MAP.hips)));
+    }
+    hp.divideScalar(K);
+    // parent/child over the mapped joints, mirroring the runtime's own tree walk
+    const toVrm = new Map(Object.entries(BONE_MAP).map(([k, v]) => [v, k]));
+    const mapped = new Set(Object.values(BONE_MAP));
+    // gltf-transform v4 dropped Node#getParent(), so walk the parent names we
+    // already recorded in the skeleton index.
+    const srcParent = (name) => {
+      let key = pack.index.get(name)?.parent?.getName();
+      while (key) {
+        if (mapped.has(key)) return toVrm.get(key);
+        key = pack.index.get(key)?.parent?.getName();
+      }
+      return null;
+    };
+    const par = bones.map((b) => srcParent(BONE_MAP[b]));
+    const child = bones.map((b, i) => bones.findIndex((c, j) => par[j] === b && j !== i));
+    const hipQ = acc[bones.indexOf("hips")];
+    const dirs = [];
+    for (let i = 0; i < bones.length; i++) {
+      const ci = child[i];
+      if (ci < 0) { dirs.push(0, 0, 0); continue; }
+      const w = worldAt(pick, pack.index, 0, new Map());
+      const a = new THREE.Vector3().setFromMatrixPosition(w.get(BONE_MAP[bones[i]]));
+      const b2 = new THREE.Vector3().setFromMatrixPosition(w.get(BONE_MAP[bones[ci]]));
+      const d = b2.sub(a).normalize().applyQuaternion(hipQ.clone().invert());
+      dirs.push(+d.x.toFixed(4), +d.y.toFixed(4), +d.z.toFixed(4));
+    }
+    return { quats: acc, hips: hp, dirs, source: pick.getName() };
+  }
+  const neutralCache = {};
+  const neutralFor = (pack) => (neutralCache[pack.n] ??= neutralReference(pack, bones));
+
   const stride = bones.length * 4 + 3;
   const clips = {};
   const chunks = [];
   let offset = 0;
+  let baseRest = null;
 
   for (const [name, source, lib] of CLIPS) {
     const pack = ual.find((u) => u.n === lib);
@@ -74,10 +145,9 @@ export async function buildAnim({ verbose = true } = {}) {
     const frames = Math.round(duration * FPS) + 1;
     const buf = new Int16Array(frames * stride);
 
-    // Reference pose, used for the hips normalisation and sign continuity.
-    const rest = pack.rest;
-    const hipRest = rest.get(BONE_MAP.hips);
-    const hipPos = new THREE.Vector3().setFromMatrixPosition(hipRest);
+    // Reference pose: the neutral standing pose derived from the idle cycle, so
+    // the hips offset is measured against the same baseline the rotations use.
+    const hipPos = neutralFor(pack).hips.clone();
     const hipHeight = hipPos.y || 1;
     let prev = null;
     const hint = new Map();
@@ -103,6 +173,13 @@ export async function buildAnim({ verbose = true } = {}) {
       buf[o++] = clamp(((p.z - hipPos.z) / (hipHeight * 0.3)) * SCALE);
     }
     clips[name] = { source, duration, frames, offset };
+    // The runtime retarget needs each source joint's REST orientation so it can
+    // apply the animation as a delta from rest instead of an absolute world
+    // rotation. Without this, a near-still clip like idle would overwrite the
+    // rig's rest pose with the source skeleton's bind pose (legs pointing up).
+    const cr = restArray(neutralFor(pack).quats);
+    if (!baseRest) baseRest = cr;
+    else if (cr.some((v, i) => Math.abs(v - baseRest[i]) > 1e-4)) clips[name].rest = cr;
     chunks.push(buf);
     offset += buf.length;
     if (verbose) console.log(`  ${name.padEnd(10)} <- ${source.padEnd(20)} UAL${lib}  ${duration.toFixed(3)}s ${frames}f`);
@@ -112,9 +189,10 @@ export async function buildAnim({ verbose = true } = {}) {
   chunks.forEach((c, i) => total.set(c, chunks.slice(0, i).reduce((a, b) => a + b.length, 0)));
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, "humanoid.bin"), Buffer.from(total.buffer));
-  const meta = { bones, clips };
+  const meta = { bones, rest: baseRest, dirs: neutralFor(ual[0]).dirs, clips };
   fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2) + "\n");
-  if (verbose) console.log(`\nhumanoid.bin: ${total.length} int16 (${(total.byteLength / 1e6).toFixed(2)} MB), stride ${stride}`);
+  if (verbose) console.log(`\nhumanoid.json: rest array ${meta.rest ? meta.rest.length : 0} floats`);
+  if (verbose) console.log(`humanoid.bin: ${total.length} int16 (${(total.byteLength / 1e6).toFixed(2)} MB), stride ${stride}`);
   return { meta, ints: total.length, stride };
 }
 

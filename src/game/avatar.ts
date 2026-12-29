@@ -6,6 +6,24 @@ import { ramp } from "./assets";
 
 const LOOPS = new Set(["idle", "walk", "run", "sprint", "fall", "swordIdle", "victory", "talk", "fold", "swim"]);
 
+// Build THREE.AnimationClips by retargeting the baked humanoid motion onto this
+// rig. The bake stores each joint's WORLD quaternion in the source (Quaternius)
+// skeleton. Those must never be written to a VRM bone directly: a VRM bone's
+// .quaternion is LOCAL, so absolute world data overwrites the rig's rest pose and
+// a near-still clip like idle leaves the character standing with its legs raised.
+//
+// Instead, for every joint:
+//     Tworld = Trest * inv(Srest) * Sworld
+// i.e. the angular displacement the joint underwent, taken in world axes and
+// re-applied to this rig's rest orientation. Two properties make this the right
+// law: it returns exactly Trest when Sworld == Srest, so the rest pose survives;
+// and if the source skeleton is rigidly rotated relative to the target (Srest =
+// R * Trest for every joint) it yields inv(R) * Sworld for every joint, so the
+// mismatch cancels no matter how the source was exported or which way rotateVRM0
+// spun the scene. The delta must be PRE-multiplied: post-multiplying leaves a
+// near-still idle clip free to point the thighs forward instead of down.
+// Converting Tworld back to a local value through the target's own hierarchy then
+// makes the result independent of bone order and of VRM 0.x vs 1.0 handedness.
 function buildClips(vrm: VRM, anim: AnimData) {
   const h = vrm.humanoid;
   const v0 = vrm.meta.metaVersion === "0";
@@ -23,29 +41,116 @@ function buildClips(vrm: VRM, anim: AnimData) {
   const hipsIndex = anim.bones.indexOf("hips");
   const hips = nodes[hipsIndex]!;
   const hipRest = hips.position.clone();
-  const hipHeight = h.normalizedRestPose.hips?.position?.[1] ?? hips.position.y;
+  const hipHeight = h.normalizedRestPose?.hips?.position?.[1] ?? hips.position.y;
   const stride = anim.bones.length * 4 + 3;
   const clips: Record<string, THREE.AnimationClip> = {};
-  const q = new THREE.Quaternion(), pq = new THREE.Quaternion();
+  const q = new THREE.Quaternion(), pw = new THREE.Quaternion(), local = new THREE.Quaternion();
+
+  // walk parents before children so a bone's retargeted world pose exists when
+  // its children decompose theirs
+  const depth = nodes.map((_, i) => {
+    let d = 0, p = parents[i];
+    const seen = new Set<number>();
+    while (p >= 0 && !seen.has(p)) { seen.add(p); d++; p = parents[p]; }
+    return d;
+  });
+  const order = nodes.map((_, i) => i).sort((a, b) => depth[a] - depth[b]);
+
+  // --- bind normalisation -----------------------------------------------------
+  // These VRoids are bound in a T-pose, but the animation library's neutral pose
+  // has the arms hanging down. Any law that preserves the rig's rest therefore
+  // keeps a T-pose on screen (verified: idle left the hands above the shoulders).
+  // So first rotate each major joint so its bone direction matches the source's
+  // neutral direction, expressed in the hips' frame to stay independent of how the
+  // file was oriented in world space. Parent-first, refreshing the subtree each
+  // time, so a corrected shoulder moves the elbow it is measured against.
+  // Shoulders and hands are deliberately excluded: the clavicle's own axis is
+  // short and near-perpendicular to the arm's, so aligning it swings the whole
+  // chain on an arbitrary axis and throws the hands above the head. Aligning the
+  // upper arm and forearm is enough to bring the arms down.
+  const BIND_ALIGN = new Set(["spine", "chest", "upperChest", "neck", "head",
+    "leftUpperArm", "leftLowerArm", "rightUpperArm", "rightLowerArm",
+    "leftUpperLeg", "leftLowerLeg", "leftFoot",
+    "rightUpperLeg", "rightLowerLeg", "rightFoot"]);
+  const dirs = anim.dirs;
+  if (dirs && dirs.length === anim.bones.length * 3) {
+    const childOf = anim.bones.map((_, i) => parents.findIndex((p) => p === i));
+    const hipsW = hips.getWorldQuaternion(new THREE.Quaternion());
+    const invHips = hipsW.clone().invert();
+    const va = new THREE.Vector3(), vb = new THREE.Vector3(), d = new THREE.Vector3();
+    const ident = new THREE.Quaternion();
+    for (const b of order) {
+      const n = nodes[b];
+      if (!n || !BIND_ALIGN.has(anim.bones[b])) continue;
+      const ci = childOf[b];
+      if (ci < 0 || !nodes[ci]) continue;
+      const dx = dirs[b * 3], dy = dirs[b * 3 + 1], dz = dirs[b * 3 + 2];
+      if (!dx && !dy && !dz) continue;
+      n.getWorldPosition(va); nodes[ci].getWorldPosition(vb);
+      d.copy(vb).sub(va).normalize().applyQuaternion(invHips);
+      const want = new THREE.Vector3(dx, dy, dz).normalize();
+      const swing = new THREE.Quaternion().setFromUnitVectors(d, want);
+      if (swing.angleTo(ident) < 0.02) continue;
+      const sw = hipsW.clone().multiply(swing).multiply(invHips);
+      n.quaternion.premultiply(sw);
+      n.updateMatrixWorld(true);
+    }
+  }
+
+  // target rest: world orientation of each bone and of its graph parent
+  vrm.scene.updateMatrixWorld(true);
+  const tRest = nodes.map((n) => (n ? n.getWorldQuaternion(new THREE.Quaternion()) : null));
+  const pRest = nodes.map((n) => (n && n.parent ? n.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion()));
+  // constant transform chain between the nearest animated ancestor and this bone's
+  // parent node (identity in practice; the humanoid tree is flat)
+  const staticOff = nodes.map((_, i) => {
+    const p = parents[i];
+    if (p < 0 || !tRest[p]) return pRest[i];
+    return tRest[p]!.clone().invert().multiply(pRest[i]);
+  });
+
+  const restArr = anim.rest;
+  const sourceRest: THREE.Quaternion[] | null = restArr && restArr.length === anim.bones.length * 4
+    ? anim.bones.map((_, i) => new THREE.Quaternion(restArr[i * 4], restArr[i * 4 + 1], restArr[i * 4 + 2], restArr[i * 4 + 3]).normalize())
+    : null;
+
   for (const [key, c] of Object.entries(anim.clips)) {
     const times = new Float32Array(c.frames).map((_, i) => (i / (c.frames - 1)) * c.duration);
     const values = nodes.map((n) => (n ? new Float32Array(c.frames * 4) : null));
     const pos = new Float32Array(c.frames * 3);
+    const world = nodes.map(() => new THREE.Quaternion());
+
+    // Fallback for a manifest baked without the rest block: treat the clip's own
+    // first frame as neutral, which still keeps the rig near its rest pose.
+    let sRest = sourceRest;
+    if (!sRest) {
+      sRest = nodes.map((_, b) => {
+        const o = c.offset + b * 4;
+        return new THREE.Quaternion(anim.data[o], anim.data[o + 1], anim.data[o + 2], anim.data[o + 3]).normalize();
+      });
+    }
+    const invSRest = sRest.map((s) => s.clone().invert());
+
     for (let f = 0; f < c.frames; f++) {
       const at = c.offset + f * stride;
+      // 1. source world -> this rig's world (rest-preserving delta)
       for (let b = 0; b < nodes.length; b++) {
-        const out = values[b];
-        if (!out) continue;
+        if (!values[b]) continue;
         const o = at + b * 4;
         q.set(anim.data[o], anim.data[o + 1], anim.data[o + 2], anim.data[o + 3]).normalize();
-        const p = parents[b];
-        if (p >= 0) {
-          const po = at + p * 4;
-          pq.set(anim.data[po], anim.data[po + 1], anim.data[po + 2], anim.data[po + 3]).normalize();
-          q.premultiply(pq.invert());
-        }
-        out.set(v0 ? [-q.x, q.y, -q.z, q.w] : [q.x, q.y, q.z, q.w], f * 4);
+        world[b].copy(tRest[b]!).multiply(invSRest[b]).multiply(q);
       }
+      // 2. world -> local, parent first
+      for (const b of order) {
+        const out = values[b];
+        if (!out) continue;
+        const p = parents[b];
+        if (p >= 0 && world[p]) pw.copy(world[p]).multiply(staticOff[b]);
+        else pw.copy(pRest[b]);
+        local.copy(pw).invert().multiply(world[b]);
+        out[f * 4] = local.x; out[f * 4 + 1] = local.y; out[f * 4 + 2] = local.z; out[f * 4 + 3] = local.w;
+      }
+      // 3. hips height/travel, normalised against the rig's own hip height
       const po = at + nodes.length * 4;
       const sx = v0 ? -1 : 1;
       pos[f * 3] = hipRest.x + (anim.data[po] / 8000) * hipHeight * sx * 0.3;
