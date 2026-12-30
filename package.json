@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "assets": "node tools/build-assets.mjs",
     "assets:fetch": "node tools/fetch-vendor.mjs",
+    "verify:cache": "node tools/verify-cache.mjs",
     "verify": "node tools/verify-anim.mjs && node tools/verify-glb.mjs && node tools/verify-vrm.mjs"
   },
   "dependencies": {

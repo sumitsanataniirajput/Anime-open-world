@@ -196,6 +196,15 @@ footsteps, UI, weather and environmental ambience continue to be synthesised at 
 
 `assets/draco/` is Google's Draco decoder (Apache-2.0), as distributed with three.js (MIT).
 
+## Shipping a change to these files
+
+`public/sw.js` serves `/assets/*` **cache-first and forever**, and the bake reuses the same
+paths — so a new `humanoid.json`/`humanoid.bin` is invisible to every returning visitor unless
+`VERSION` in `sw.js` is bumped in the same commit. `npm run verify:cache` compares the last
+commit touching `public/assets` with the last one touching `public/sw.js` and fails if the
+assets are newer. It is intentionally *not* part of `prebuild`: a stale cache header should
+never block a deploy, and it needs git history a shallow CI clone may not have.
+
 ## Verification
 
 Three tools, all runnable offline from a checkout:
