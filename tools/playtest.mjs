@@ -156,6 +156,7 @@ for (const id of QUICK ? CHARACTERS.slice(0, 1) : CHARACTERS) {
   const joints = [arm, fore, thigh, head].filter(Boolean);
   const before = joints.map(() => new THREE.Quaternion());
   const after = joints.map(() => new THREE.Quaternion());
+  const H0 = (n) => human.getNormalizedBoneNode(n);
   const PROBE = ["idle", "walk", "run", "atk1", "atk2", "atk3", "heavy", "jump", "death", "block", "cast", "ult", "dashAtk", "hit", "roll", "fall", "land", "victory"];
   const detail = [];
   for (const name of PROBE) {
@@ -211,6 +212,45 @@ for (const id of QUICK ? CHARACTERS.slice(0, 1) : CHARACTERS) {
     }
     ok("anatomy: limbs hang down, feet stay on the floor", bad.length === 0,
       bad.length ? bad.slice(0, 3).join("; ") : "hip>knee>ankle, hand<shoulder, sole within 0.5m across 5 poses");
+  }
+
+  // 5c. motion plane. Static anatomy can pass while the gait is still wrong: the
+  //     retarget once drove the RIGHT foot sideways (lateral 0.57 m vs fore/aft 0.41)
+  //     while the left was correct, because a source joint delta applied without
+  //     accounting for the per-joint axis mismatch flips direction on mirrored bones.
+  //     That is the "walking looks abnormal" class of bug, so assert the plane and
+  //     the left/right symmetry, not just the static pose.
+  {
+    const pairs = [["leftFoot", H0("leftFoot")], ["rightFoot", H0("rightFoot")], ["leftHand", H0("leftHand")], ["rightHand", H0("rightHand")]];
+    const worst = [];
+    const res = {};
+    for (const clip of ["walk", "run", "sprint"]) {
+      const acc = pairs.map(() => ({ x: [], y: [], z: [] }));
+      // two passes: the first settles the mixer/crossfade, the second is sampled
+      for (let pass = 0; pass < 2; pass++) {
+        const dt = anim.clips[clip].duration / (anim.clips[clip].frames - 1);
+        avatar.play(clip, { restart: true, fade: 0, start: 0 });
+        for (let i = 0; i < anim.clips[clip].frames; i++) {
+          avatar.update(dt); vrm.scene.updateMatrixWorld(true);
+          if (pass === 0) continue;
+          const hq = hips.getWorldQuaternion(new THREE.Quaternion());
+          const hp = hips.getWorldPosition(new THREE.Vector3());
+          pairs.forEach(([, n], k) => {
+            const rel = n.getWorldPosition(new THREE.Vector3()).sub(hp).applyQuaternion(hq.invert());
+            acc[k].x.push(rel.x); acc[k].y.push(rel.y); acc[k].z.push(rel.z);
+          });
+        }
+      }
+      const rng = (a) => Math.max(...a) - Math.min(...a);
+      res[clip] = pairs.map(([nm, ], k) => ({ nm, X: rng(acc[k].x), Y: rng(acc[k].y), Z: rng(acc[k].z) }));
+      for (const r of res[clip]) {
+        if (r.X > r.Z) worst.push(`${clip}/${r.nm}: lateral ${r.X.toFixed(2)} > fore/aft ${r.Z.toFixed(2)}`);
+      }
+      const lf = res[clip][0], rf = res[clip][1];
+      if (Math.abs(lf.Z - rf.Z) > Math.max(0.35, 0.6 * Math.min(lf.Z, rf.Z))) worst.push(`${clip}: legs asymmetric ${lf.Z.toFixed(2)} vs ${rf.Z.toFixed(2)}`);
+    }
+    ok("gait moves in the sagittal plane, left/right symmetric", worst.length === 0,
+      worst.length ? worst.slice(0, 2).join("; ") : res.run.map((r) => `${r.nm.replace("left", "L").replace("right", "R")} X${r.X.toFixed(2)}/Z${r.Z.toFixed(2)}`).join(" "));
   }
 
   // 6. skinning follows the normalized pose (autoUpdateHumanBones)

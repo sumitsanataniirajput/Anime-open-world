@@ -114,15 +114,54 @@ export async function buildAnim({ verbose = true } = {}) {
     const par = bones.map((b) => srcParent(BONE_MAP[b]));
     const child = bones.map((b, i) => bones.findIndex((c, j) => par[j] === b && j !== i));
     const hipQ = acc[bones.indexOf("hips")];
+    // Average the bone directions over the SAME samples used for `quats`. Reading
+    // them from a single frame was a real bug: frame 0 of an idle is mid-stride, so
+    // leftUpperLeg came out as [0.22,-0.85,0.47] (thigh flung forward) while
+    // rightUpperLeg was [-0.23,-0.97,0.03]. The bind was then normalised to a
+    // lopsided pose and one leg swung in the frontal plane during walking.
+    const acc2 = bones.map(() => new THREE.Vector3());
+    for (let s = 0; s < K; s++) {
+      const world = worldAt(pick, pack.index, (s / K) * dur, hint);
+      for (let i = 0; i < bones.length; i++) {
+        const ci = child[i];
+        if (ci < 0) continue;
+        const a = new THREE.Vector3().setFromMatrixPosition(world.get(BONE_MAP[bones[i]]));
+        const b2 = new THREE.Vector3().setFromMatrixPosition(world.get(BONE_MAP[bones[ci]]));
+        const d = b2.sub(a).normalize();
+        if (d.lengthSq() < 0.5) continue;
+        acc2[i].add(d);
+      }
+    }
+    const raw = bones.map((_, i) => {
+      const ci = child[i];
+      if (ci < 0 || acc2[i].lengthSq() < 1e-6) return null;
+      // expressed in the hips' own frame, so the file's world orientation is irrelevant
+      return acc2[i].normalize().applyQuaternion(hipQ.clone().invert()).normalize();
+    });
+    // The idle has a contrapposto stance, so the two sides differ (leftUpperLeg came
+    // out 29 deg forward while rightUpperLeg was 3 deg). A bind reference taken from
+    // that would normalise the rig into a lopsided stand, which reads as a broken leg
+    // while walking. Mirror-average each side pair: the neutral pose of a humanoid is
+    // symmetric by definition, so the difference is stance noise, not intent.
     const dirs = [];
     for (let i = 0; i < bones.length; i++) {
-      const ci = child[i];
-      if (ci < 0) { dirs.push(0, 0, 0); continue; }
-      const w = worldAt(pick, pack.index, 0, new Map());
-      const a = new THREE.Vector3().setFromMatrixPosition(w.get(BONE_MAP[bones[i]]));
-      const b2 = new THREE.Vector3().setFromMatrixPosition(w.get(BONE_MAP[bones[ci]]));
-      const d = b2.sub(a).normalize().applyQuaternion(hipQ.clone().invert());
-      dirs.push(+d.x.toFixed(4), +d.y.toFixed(4), +d.z.toFixed(4));
+      const d = raw[i];
+      if (!d) { dirs.push(0, 0, 0); continue; }
+      const mirror = bones[i].startsWith("left") ? bones[i].replace("left", "right")
+        : bones[i].startsWith("right") ? bones[i].replace("right", "left") : null;
+      let out = d;
+      if (mirror) {
+        const j = bones.indexOf(mirror);
+        const o = j >= 0 ? raw[j] : null;
+        if (o) {
+          out = new THREE.Vector3(
+            (Math.abs(d.x) + Math.abs(o.x)) / 2 * Math.sign(d.x || 1),
+            (d.y + o.y) / 2,
+            (d.z + o.z) / 2,
+          ).normalize();
+        }
+      }
+      dirs.push(+out.x.toFixed(4), +out.y.toFixed(4), +out.z.toFixed(4));
     }
     return { quats: acc, hips: hp, dirs, source: pick.getName() };
   }

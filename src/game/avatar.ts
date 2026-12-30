@@ -13,15 +13,25 @@ const LOOPS = new Set(["idle", "walk", "run", "sprint", "fall", "swordIdle", "vi
 // a near-still clip like idle leaves the character standing with its legs raised.
 //
 // Instead, for every joint:
-//     Tworld = Trest * inv(Srest) * Sworld
-// i.e. the angular displacement the joint underwent, taken in world axes and
-// re-applied to this rig's rest orientation. Two properties make this the right
-// law: it returns exactly Trest when Sworld == Srest, so the rest pose survives;
-// and if the source skeleton is rigidly rotated relative to the target (Srest =
-// R * Trest for every joint) it yields inv(R) * Sworld for every joint, so the
-// mismatch cancels no matter how the source was exported or which way rotateVRM0
-// spun the scene. The delta must be PRE-multiplied: post-multiplying leaves a
-// near-still idle clip free to point the thighs forward instead of down.
+// With A = inv(Trest) * Srest (the axis mismatch between the two rigs at this
+// joint) and D = inv(Srest) * Sworld (the joint delta the animation asks for, in
+// source bone axes), the target's world orientation is
+//
+//     Tworld = Trest * A * D * inv(A)
+//
+// i.e. the same physical joint rotation, re-expressed about this rig's axes. Three
+// properties matter, all verified with tools/motion-plane.mjs:
+//   * Tworld == Trest when Sworld == Srest, so the rig's rest pose survives;
+//   * the conjugation is what makes left and right behave the same. Without it the
+//     walk cycle drove the left foot fore/aft (X0.19/Z0.66) but the right foot
+//     sideways (X0.57/Z0.41) - mirrored rigs flip their local axes differently, and
+//     an unmapped delta swings one leg forward and the other out to the side. That
+//     is exactly the "bones and walking look abnormal" failure. With it: L 0.04 /
+//     R 0.24 lateral against 0.63 / 0.61 fore/aft walking, and 0.23 / 0.22 against
+//     1.18 / 1.07 running; arms swing front-to-back (X0.24/Z0.49, X0.26/Z0.46).
+//   * a bare pre- or post-multiply is not equivalent: post-multiplying let a
+//     near-still idle point the thighs forward, and dropping the conjugation left
+//     the run asymmetric.
 // Converting Tworld back to a local value through the target's own hierarchy then
 // makes the result independent of bone order and of VRM 0.x vs 1.0 handedness.
 function buildClips(vrm: VRM, anim: AnimData) {
@@ -45,6 +55,7 @@ function buildClips(vrm: VRM, anim: AnimData) {
   const stride = anim.bones.length * 4 + 3;
   const clips: Record<string, THREE.AnimationClip> = {};
   const q = new THREE.Quaternion(), pw = new THREE.Quaternion(), local = new THREE.Quaternion();
+  const A = new THREE.Quaternion(), d = new THREE.Quaternion(), Ainv = new THREE.Quaternion();
 
   // walk parents before children so a bone's retargeted world pose exists when
   // its children decompose theirs
@@ -138,7 +149,14 @@ function buildClips(vrm: VRM, anim: AnimData) {
         if (!values[b]) continue;
         const o = at + b * 4;
         q.set(anim.data[o], anim.data[o + 1], anim.data[o + 2], anim.data[o + 3]).normalize();
-        world[b].copy(tRest[b]!).multiply(invSRest[b]).multiply(q);
+        // A = the axis mismatch between this rig's rest frame and the source's, so
+        // the source's joint delta is re-expressed about the target joint's axes.
+        // Conjugation (not a bare pre/post multiply) is what makes left and right
+        // behave identically: mirrored rigs flip their local axes differently, and
+        // an unmapped delta swings one leg forward and the other out sideways.
+        A.copy(tRest[b]!).multiply(invSRest[b]);
+        d.copy(invSRest[b]).multiply(q);
+        world[b].copy(tRest[b]!).multiply(A).multiply(d).multiply(Ainv.copy(A).invert());
       }
       // 2. world -> local, parent first
       for (const b of order) {
