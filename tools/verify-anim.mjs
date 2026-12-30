@@ -104,5 +104,22 @@ if (dirsOk) {
   check("source neutral has the foot pointing forward", ft[2] > 0.5, `[${ft.map((v) => +v.toFixed(2)).join(", ")}]`);
 }
 
+// 7. the neutral reference must be left/right symmetric: asymmetry here came from
+//    the source idle's contrapposto stance and made one leg normalise 29 deg
+//    forward while the other stayed at 3 deg.
+if (dirsOk) {
+  const bad = [];
+  for (const b of bones.filter((x) => x.startsWith("left"))) {
+    const m = b.replace("left", "right");
+    if (!bones.includes(m)) continue;
+    const l = meta.dirs.slice(idx(b) * 3, idx(b) * 3 + 3);
+    const r = meta.dirs.slice(idx(m) * 3, idx(m) * 3 + 3);
+    if (!l.some((v) => v !== 0)) continue;
+    const e = Math.max(Math.abs(Math.abs(l[0]) - Math.abs(r[0])), Math.abs(l[1] - r[1]), Math.abs(l[2] - r[2]));
+    if (e > 0.02) bad.push(`${b}/${m} off by ${e.toFixed(3)}`);
+  }
+  check("neutral reference is left/right symmetric", bad.length === 0, bad.slice(0, 3).join(", ") || `${bones.filter((b) => b.startsWith("left") && bones.includes(b.replace("left", "right")) && meta.dirs[idx(b) * 3 + 1] !== 0).length} mirrored pairs`);
+}
+
 console.log(fail ? `\n${fail} check(s) failed` : "\nAll animation checks passed");
 process.exit(fail ? 1 : 0);
